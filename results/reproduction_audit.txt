@@ -1,0 +1,13 @@
+Local rerun archive audit (14 December 2026)
+Source: user-supplied AgentRL-Reproduction-Results.zip.
+ZIP integrity check: passed.
+60 unique runs, 20 configurations, 60 checkpoint files.
+1440 primary episodes; 180 unique seed/layout evaluations, 2880 secondary episodes.
+Raw evaluation metrics and summary statistics verified against CSV files.
+60 checkpoint state dictionaries loaded with weights_only=True into expected model architecture; configuration filename, tensor shape and parameter finiteness checks passed.
+Primary success match: 57/60 individual seed rates, 18/20 group means.
+Primary return match: 55/60 individual seed means.
+Secondary success match: 174/180 seed/layout rates, 54/60 group means.
+Secondary return match: 165/180 seed/layout means.
+Matching refers to numerical agreement, not scientific equivalence.
+Checkpoint policies were not re-evaluated in this audit. No independent code-correctness or provenance certification.

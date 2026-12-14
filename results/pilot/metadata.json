@@ -1,0 +1,17 @@
+{
+  "args": {
+    "steps": 2000,
+    "episodes": 12,
+    "seeds": [
+      11,
+      22,
+      33
+    ],
+    "out": "results/pilot",
+    "external": false
+  },
+  "python": "3.13.5",
+  "torch": "2.10.0+cpu",
+  "numpy": "2.3.5",
+  "protocol": "Greedy policy; independent evaluation seed per training seed, same seed across arms. Held-out wall layout for custom environments. Environment steps, not individual agent actions."
+}

@@ -1,0 +1,254 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,microtype,xcolor,hyperref,fancyhdr}
+\usepackage[T1]{fontenc}
+\usepackage{placeins}
+\renewcommand{\topfraction}{.9}
+\renewcommand{\bottomfraction}{.85}
+\renewcommand{\textfraction}{.08}
+\renewcommand{\floatpagefraction}{.75}
+\definecolor{navy}{HTML}{213A55}
+\hypersetup{colorlinks=true,linkcolor=navy,citecolor=navy,urlcolor=navy,pdftitle={AgentRL Lab: Episode-Adaptive Potential-Based Reward Shaping},pdfauthor={Sudeera Attanayake}}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\textcolor{navy}{AGENTRL LAB \; / \; RESEARCH PREPRINT}}\fancyhead[R]{\small December 2026}\fancyfoot[C]{\thepage}\setlength{\headheight}{15pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}\setlength{\abovedisplayskip}{8pt}\setlength{\belowdisplayskip}{8pt}
+\title{\vspace{-1.1cm}\textcolor{navy}{\textbf{AgentRL Lab: An Exploratory Study of Episode-Adaptive Potential-Based Reward Shaping}}\\[4pt]\large Single-Agent and Cooperative Multi-Agent Reinforcement Learning with Live Neural Telemetry}
+\author{Sudeera Attanayake\\\small AgentRL Lab research project}
+\date{14 December 2026 \; $\cdot$ \; Version 3.1 preprint candidate for author review}
+\begin{document}
+\maketitle\thispagestyle{fancy}
+\begin{abstract}
+Potential-based reward shaping supplies dense learning signals without changing the ideal discounted objective under suitable assumptions. In practice, the amount of shaping may interact with exploration, function approximation and replay. We present AgentRL Lab, a reproducible research prototype integrating five compact reinforcement learning implementations (PPO, Double DQN, VDN, QMIX and MAPPO), four reward conditions, and live neural telemetry. Two episode-frozen adaptive schedules are compared against unshaped and fixed-potential baselines on a navigation task and a cooperative rescue task. Sixty training runs use three seeds and 3,000 joint environment steps per run, followed by 1,440 greedy evaluation episodes on held-out wall layouts. Fixed shaping with Double DQN reaches 70.8\% mean success versus 25.0\% without shaping and 38.9\% with the revised adaptive schedule. The revised schedule produces the highest PPO success in this experiment (9.7\%), but does not uniformly improve other learners. A subsequent frozen-checkpoint evaluation adds 2,880 episodes across three wall layouts. A same-protocol rerun on a second software environment reproduced 18 of 20 primary and 54 of 60 cross-layout configuration-level success means; discrepancies in success were confined to QMIX. The findings are exploratory, not evidence of state-of-the-art performance or universal improvement. The accompanying source, raw episodes, checkpoints and figure-generation scripts make the negative and positive results inspectable.
+\end{abstract}
+\textbf{Keywords:} reinforcement learning; potential-based reward shaping; multi-agent learning; adaptive schedules; neural telemetry; reproducibility.
+\section{Introduction}
+Sparse or delayed rewards make exploratory control difficult: action sequences may fail before receiving positive feedback. Potential-based reward shaping (PBRS) adds a difference of state potentials to the environmental reward \cite{ng}. It is attractive because it links reward engineering to a principled discounted-return identity. However, the identity does not ensure that finite-data neural optimization improves, especially when rewards change across training episodes.
+
+This study asks three practical questions. RQ1: how do fixed and adaptive shaping compare at a matched environment-step budget? RQ2: does the relative effect vary across value-based and policy-gradient learners? RQ3: can real-time model observability be combined with reproducible offline evaluation? We treat a revised competence schedule as a hypothesis, not a new theorem or a demonstrated algorithmic breakthrough. The contribution is an integrated small-scale experimental system, a transparent ablation and a reproducibility package. No claim is made that competence-dependent shaping itself is novel.
+\section{Related work}
+Ng et al. \cite{ng} characterize potential differences as a class of reward transformations preserving optimal policies under their assumptions. PPO uses clipped probability-ratio updates \cite{ppo}, often paired with generalized advantage estimation \cite{gae}. Double DQN separates action selection from target evaluation \cite{ddqn}. VDN sums individual utilities \cite{vdn}; QMIX uses a monotonic state-conditioned mixer \cite{qmix}; MAPPO applies PPO with centralized value information to cooperative tasks \cite{mappo}. Our feed-forward implementations are deliberately compact adaptations rather than reproductions of the full benchmark architectures from these papers. Henderson et al. \cite{henderson} and Agarwal et al. \cite{agarwal} emphasize seed variability and uncertainty when evaluating deep RL. These concerns motivate reporting individual seeds and descriptive dispersion instead of a single best run.
+\section{Tasks and system architecture}
+\subsection{Single-agent navigation}
+GridWorld is a $7\times7$ finite-horizon grid with six blocked cells. The start and goal are sampled without replacement from free cells; four actions move cardinally. An invalid move leaves the agent in place. The reward is $+1$ for reaching the goal and $-0.02$ otherwise, with an additional $-0.03$ for a blocked non-goal move. The horizon is 60 steps. The observation has 11 components: normalized agent and goal coordinates, goal displacement, four blocked-direction indicators, and elapsed-time fraction. Walls outside immediate adjacency are not directly encoded; the policy is therefore not guaranteed to have a sufficient Markov observation across layouts.
+\subsection{Cooperative rescue}
+Three agents search a $7\times7$ grid for three targets. An episode starts with six distinct free cells sampled for agents and targets. Agents simultaneously propose moves; collision checks are resolved in fixed agent-index order. A target is removed when occupied by any agent. With $f_t$ newly rescued targets and $c_t$ invalid or colliding moves, the team reward is
+\begin{equation} r_t=f_t/3-0.01-0.01c_t. \end{equation}
+Success requires all three targets to be rescued within 60 joint steps. Each 17-dimensional observation contains location, displacement to nearest remaining target, blocked flags, time, target count, other-agent coordinates and one-hot identity. The nearest-target feature provides privileged task information; this is a controlled simulated coordination task, not a realistic search-and-rescue or emergent communication benchmark. Centralized training uses concatenated observations, not the complete hidden simulator state.
+\subsection{Shared implementation and live monitoring}
+A two-layer MLP of widths 32 and 24 uses $\tanh$ activations and a linear action head. Policy methods output logits; value methods output Q values. PPO adds a scalar value head; MAPPO adds a separate centralized $51\to64\to1$ critic. QMIX adds a 16-unit hidden mixer with state-dependent weights. VDN, QMIX and MAPPO share parameters across agents. Figure~\ref{fig:arch} summarizes the software. The training loop records actual weights, activations, action scores and pre-clipping layer gradient norms. WebSocket messages transmit snapshots to the browser. The 3D view is perspective-projected Canvas rather than a WebGL or Three.js implementation. Displaying only one shared actor in a multi-agent run does not expose all joint computations. The displayed action is from the collection policy; activations may reflect a subsequent optimizer update on the same input. Telemetry is illustrative of the computation, not a causal explanation of decisions.
+\begin{figure}[htbp]\centering\includegraphics[width=.98\linewidth]{figures/architecture.pdf}\caption{Original system diagram. The learning path uses shaped reward, while evaluation and performance reporting use base reward.}\label{fig:arch}\end{figure}
+\section{Mathematical formulation}
+\subsection{Objective and potentials}
+Let the finite-horizon task be specified by state $s_t$, action $a_t$, transition kernel $P$, base reward $r_t$ and discount $\gamma=0.99$. Multi-agent actions are joint vectors $\mathbf a_t$. The objective is the expected discounted environmental return
+\begin{equation} J(\pi)=\mathbb E_{\pi,P}\left[\sum_{t=0}^{T-1}\gamma^t r_t\right].\end{equation}
+For grid coordinates $p$ and goal $g$, and for rescue target set $\mathcal T$ and agent positions $p_i$, the normalized potentials are
+\begin{align}
+\Phi_{\mathrm{grid}}(s)&=-\frac{\lVert p-g\rVert_1}{12},\\
+\Phi_{\mathrm{rescue}}(s)&=-\frac{1}{36}\sum_{g\in\mathcal T}\min_i\lVert p_i-g\rVert_1.
+\end{align}
+Manhattan distance ignores walls, so it can be misleading around detours. Both potentials lie in $[-1,0]$. Terminal and horizon states have effective potential zero. Episode $e$ uses coefficient $\alpha_e$ held constant over its transitions:
+\begin{equation}\label{eq:shaped}
+\tilde r_t = r_t+\alpha_e(\gamma\Phi(s_{t+1})-\Phi(s_t)).
+\end{equation}
+\subsection{Finite-horizon telescoping identity}
+For fixed $\alpha_e$, summing the shaping contribution along any trajectory gives
+\begin{align}
+\sum_{t=0}^{T-1}\gamma^t(\tilde r_t-r_t)
+&=\alpha_e\sum_{t=0}^{T-1}\left[\gamma^{t+1}\Phi(s_{t+1})-\gamma^t\Phi(s_t)\right]\\
+&=\alpha_e\left[\gamma^T\Phi(s_T)-\Phi(s_0)\right]\\
+&=-\alpha_e\Phi(s_0).
+\end{align}
+Consequently, conditional on the initial state and coefficient, shaping shifts every trajectory's discounted return by the same amount. Under a fixed potential, compatible terminal handling and a common initial-state distribution, the ideal discounted policy ordering is preserved. Across episodes $\alpha_e$ depends on prior outcomes; the training distribution is nonstationary. The identity does not prove invariance for an entire adaptive training process, convergence with function approximation, or improved undiscounted return. In particular, off-policy replay retains shaped rewards computed with previous coefficients.
+\subsection{Competence-dependent schedules}
+Let $z_e\in\{0,1\}$ indicate success, $m_0=0$ and $m_{e+1}=0.9m_e+0.1z_e$. All shaping arms use strength $b=1$. The conditions are
+\begin{align}
+\alpha_e^{\mathrm{none}}&=0,\qquad \alpha_e^{\mathrm{fixed}}=b,\\
+\alpha_{e+1}^{\mathrm{V1}}&=b\max(0.1,1-m_{e+1}),\\
+d_{e+1}&=b[0.25+0.75(1-m_{e+1})^2],\\
+\alpha_{e+1}^{\mathrm{V2}}&=\operatorname{clip}(d_{e+1},\alpha_e-0.05b,\alpha_e+0.05b).
+\end{align}
+Both adaptive schedules start at $b$. V2 has a higher floor and a rate limit; its quadratic response changes the target sensitivity to competence. These choices were made as exploratory design decisions after the earlier pilot, not selected through a validation search. V2 can be lower or higher than V1 depending on the competence history. There is no claim of automatic optimal shaping or uncertainty-aware adaptation.
+\subsection{Policy-gradient methods: PPO and MAPPO}
+With value $V$ and done mask $d_t$, the implementation computes generalized advantage estimates \cite{gae} using
+\begin{align}
+\delta_t&=\tilde r_t+\gamma(1-d_t)V(o_{t+1})-V(o_t),\\
+\hat A_t&=\delta_t+\gamma\lambda(1-d_t)\hat A_{t+1},\qquad \lambda=0.95.
+\end{align}
+The value target is $\hat R_t=\hat A_t+V_{\mathrm{old}}(o_t)$. With $\rho_t=\pi_\theta(a_t|o_t)/\pi_{\mathrm{old}}(a_t|o_t)$, the minimized loss is
+\begin{align}
+L_{\mathrm{clip}}&=-\mathbb E[\min(\rho_t\bar A_t,\operatorname{clip}(\rho_t,0.8,1.2)\bar A_t)],\\
+L&=L_{\mathrm{clip}}+0.5\mathbb E[(V_\theta-\hat R_t)^2]-0.01\mathbb E[\mathcal H(\pi_\theta)].
+\end{align}
+$\bar A_t$ denotes batch-normalized advantage. In the compact MAPPO variant, a centralized critic uses $x_t=[o_t^1;o_t^2;o_t^3]$. A common team advantage is broadcast to the individual agents, and clipping and entropy are averaged over agents and transitions. The actor is evaluated independently per observation at execution time. This is a feed-forward shared-policy MAPPO variant, not a benchmark-tuned recurrent implementation.
+\subsection{Value methods: Double DQN, VDN and QMIX}
+Double DQN chooses a greedy next action from the online network and evaluates it with a lagged target network $Q_{\bar\theta}$ \cite{ddqn}:
+\begin{equation}y_t=\tilde r_t+\gamma(1-d_t)Q_{\bar\theta}(o_{t+1},\arg\max_a Q_\theta(o_{t+1},a)).\end{equation}
+The TD loss is the mean smooth L1 error between $Q_\theta(o_t,a_t)$ and $y_t$. For VDN, $Q_{\mathrm{tot}}=\sum_i Q_i(o^i,a^i)$. For QMIX, the implemented mixer can be expressed as
+\begin{equation}Q_{\mathrm{tot}}=\operatorname{ELU}(\mathbf q^\top |W_1(x)|+b_1(x))|W_2(x)|+b_2(x),\end{equation}
+where $\mathbf q=(Q_1,Q_2,Q_3)^\top$, $x$ is the joint observation and $|\cdot|$ is elementwise absolute value. Because ELU is monotone and both weight matrices are nonnegative,
+\begin{equation} \partial Q_{\mathrm{tot}}/\partial Q_i\geq 0,\end{equation}
+which permits independent greedy action selection at a fixed joint observation. The target uses per-agent online greedy choices and a frozen target mixer. The code includes a monotonicity gradient test. This is a simplified QMIX-inspired implementation without recurrent history or a complete global-state input.
+\section{Experimental protocol}
+\subsection{Configuration and evaluation}
+The full factorial design is five algorithm/task pairs by four reward modes by three seeds (11, 22, 33), producing 60 runs. Each run has 3,000 environment steps, for 180,000 in total. For multi-agent learners, one step is a joint transition rather than three independent sample units. PPO and DDQN are evaluated on GridWorld; VDN, QMIX and MAPPO are evaluated on Rescue. Thus cross-task scores are not direct algorithm comparisons. Evaluation uses the frozen greedy policy, a new seed $10000+\text{training seed}$, 24 episodes per run, no shaping, and one wall layout different from training. The evaluation metric is undiscounted base return and binary task success. The previous V1 pilot informed schedule design; this is an exploratory held-out-layout evaluation rather than a preregistered confirmatory test.
+\begin{table}[htbp]\centering\caption{Core implementation settings. All runs used CPU and one PyTorch thread.}\begin{tabular}{lll}\toprule Setting&Policy methods&Value methods\\\midrule
+Optimizer&Adam&Adam\\Learning rate&$3\times10^{-4}$&$10^{-3}$\\Discount&0.99&0.99\\Rollout / replay capacity&128&20,000\\Batch size&32&64\\Epochs per rollout&4&--\\Update frequency&Each rollout&Every 4 steps after 64\\Target synchronization&--&Every 50 updates\\Gradient norm clip&0.5&5.0\\Exploration&Sampled categorical&$\epsilon$: 1 to 0.05\\\bottomrule\end{tabular}\label{tab:settings}\end{table}
+Value learners linearly decay $\epsilon$ over 70\% of the training budget to 0.05, then hold it fixed. Matching steps does not match optimizer updates, compute, or number of agent actions. The training random seed initializes the neural network, environment RNG and Python sampling RNG; paired seed labels do not imply identical trajectories. The reported summaries are seed-level means and sample standard deviations:
+\begin{equation}\bar x=\frac{1}{K}\sum_{k=1}^K x_k,\qquad s_x=\sqrt{\frac{\sum_k(x_k-\bar x)^2}{K-1}},\quad K=3.\end{equation}
+No episode-level pseudo-replication or significance testing is used. Seed counts are too small for strong inferential statements. We include paired descriptive differences and raw points to expose variation.
+\subsection{Secondary cross-layout test}
+After training, each of the 60 saved checkpoints is evaluated on three layouts (train, original held-out and a distinct challenge layout) with 16 episodes per layout and seed $20000+\text{training seed}$. This adds 2,880 evaluation episodes. No parameters are updated. The test is post hoc and does not provide an independent confirmatory model-selection experiment. Exact wall coordinates and seed protocol are supplied in the source and appendix.
+\section{Results}
+\begin{table}[htbp]\centering\caption{Primary held-out-layout results, mean $\pm$ sample SD across three training seeds. Success is in percentage points. Values are from 24 evaluation episodes per seed.}\small\begin{tabular}{llrr}\toprule Algorithm&Shaping&Base return&Success (\%)\\\midrule % BEGIN results TABLE
+PPO & None & $-2.286 \pm 0.641$ & $4.2 \pm 4.2$ \\
+PPO & Fixed & $-2.164 \pm 0.461$ & $5.6 \pm 2.4$ \\
+PPO & Adaptive V1 & $-2.036 \pm 0.606$ & $6.9 \pm 2.4$ \\
+PPO & Adaptive V2 & $-2.018 \pm 0.513$ & $9.7 \pm 2.4$ \\
+\addlinespace
+Double DQN & None & $-0.789 \pm 0.118$ & $25.0 \pm 7.2$ \\
+Double DQN & Fixed & $-0.004 \pm 0.078$ & $70.8 \pm 4.2$ \\
+Double DQN & Adaptive V1 & $-0.399 \pm 0.748$ & $52.8 \pm 31.3$ \\
+Double DQN & Adaptive V2 & $-0.643 \pm 0.254$ & $38.9 \pm 4.8$ \\
+\addlinespace
+VDN & None & $-0.547 \pm 0.016$ & $15.3 \pm 2.4$ \\
+VDN & Fixed & $-0.604 \pm 0.211$ & $22.2 \pm 9.6$ \\
+VDN & Adaptive V1 & $-0.645 \pm 0.328$ & $16.7 \pm 4.2$ \\
+VDN & Adaptive V2 & $-0.630 \pm 0.290$ & $19.4 \pm 8.7$ \\
+\addlinespace
+QMIX & None & $-1.327 \pm 0.411$ & $1.4 \pm 2.4$ \\
+QMIX & Fixed & $-1.171 \pm 0.390$ & $2.8 \pm 2.4$ \\
+QMIX & Adaptive V1 & $-1.363 \pm 0.273$ & $2.8 \pm 2.4$ \\
+QMIX & Adaptive V2 & $-1.640 \pm 0.229$ & $4.2 \pm 0.0$ \\
+\addlinespace
+MAPPO & None & $-1.312 \pm 0.567$ & $1.4 \pm 2.4$ \\
+MAPPO & Fixed & $-1.481 \pm 0.316$ & $2.8 \pm 2.4$ \\
+MAPPO & Adaptive V1 & $-1.209 \pm 0.368$ & $5.6 \pm 9.6$ \\
+MAPPO & Adaptive V2 & $-1.387 \pm 0.297$ & $1.4 \pm 2.4$ \\
+
+% END results TABLE
+\bottomrule\end{tabular}\label{tab:results}\end{table}
+\begin{figure}[htbp]\centering\includegraphics[width=.97\linewidth]{figures/success.pdf}\caption{Primary held-out success rates. Bars are three-seed means; each dark point is one seed's success rate. GridWorld and Rescue are distinct tasks.}\label{fig:success}\end{figure}
+Table~\ref{tab:results} and Figure~\ref{fig:success} show that fixed shaping with Double DQN achieved the largest navigation success rate (70.8\%, or 51 of 72 episodes), improving the unshaped mean by 45.8 percentage points. Adaptive V1 reached 52.8\% and V2 reached 38.9\%; the revised schedule did not improve on V1 or fixed shaping for DDQN. PPO showed modest improvement with V2 (9.7\% versus 4.2\% without shaping) at this budget. VDN fixed shaping reached 22.2\% team success, whereas QMIX and MAPPO rarely completed all targets. Low success for these compact implementations does not establish that the published algorithms are inferior.
+\begin{figure}[htbp]\centering\includegraphics[width=.96\linewidth]{figures/paired.pdf}\caption{Paired return differences relative to the no-shaping arm. Circles are the three seed-paired differences; diamonds are their means. Positive differences favor shaping.}\label{fig:paired}\end{figure}
+The paired return plot emphasizes an important metric distinction. For VDN, the fixed arm has higher success but slightly lower mean base return than the unshaped arm, because the task also charges per-step and collision costs. For QMIX, V2 has slightly higher success than fixed shaping but lower mean return. The revised adaptive schedule does not consistently dominate either fixed shaping or V1. This is a useful negative finding at the observed budget; it motivates further controlled work rather than selective reporting.
+\begin{figure}[htbp]\centering\includegraphics[width=.94\linewidth]{figures/alpha.pdf}\caption{Actual recorded shaping coefficients at completed-episode boundaries for DDQN, one line per seed per adaptive schedule. Coefficients were logged for the just-completed episode.}\label{fig:alpha}\end{figure}
+\subsection{Mechanistic interpretation}
+The coefficient trace (Figure~\ref{fig:alpha}) demonstrates that adaptation occurs during training. It is not evidence that the schedule improves sample efficiency. The lower coefficient can weaken goal-directed feedback after early successes. Replay may mix different shaped targets, and short budgets may undertrain a larger mixer or critic. These are plausible explanations, not identified causal effects. A follow-up should compare replay relabeling using raw rewards and stored potentials, matched wall-clock budgets, longer runs and an independent validation selection protocol.
+\subsection{Post-hoc cross-layout evaluation}
+\begin{table}[htbp]\centering\small\caption{Success percentage of frozen checkpoints on three layouts, using fresh evaluation seeds (48 episodes per cell). This secondary analysis is descriptive.}\begin{tabular}{llrrr}\toprule Algorithm&Shaping&Train&Held-out&Challenge\\\midrule % BEGIN cross TABLE
+PPO & None & 12.5 & 4.2 & 10.4 \\
+PPO & Fixed & 8.3 & 0.0 & 8.3 \\
+PPO & Adaptive V1 & 8.3 & 4.2 & 10.4 \\
+PPO & Adaptive V2 & 12.5 & 4.2 & 8.3 \\
+\addlinespace
+Double DQN & None & 25.0 & 29.2 & 29.2 \\
+Double DQN & Fixed & 72.9 & 70.8 & 64.6 \\
+Double DQN & Adaptive V1 & 56.2 & 66.7 & 62.5 \\
+Double DQN & Adaptive V2 & 47.9 & 47.9 & 47.9 \\
+\addlinespace
+VDN & None & 10.4 & 6.2 & 16.7 \\
+VDN & Fixed & 25.0 & 16.7 & 25.0 \\
+VDN & Adaptive V1 & 18.8 & 20.8 & 14.6 \\
+VDN & Adaptive V2 & 16.7 & 12.5 & 18.8 \\
+\addlinespace
+QMIX & None & 4.2 & 0.0 & 2.1 \\
+QMIX & Fixed & 8.3 & 2.1 & 6.2 \\
+QMIX & Adaptive V1 & 2.1 & 2.1 & 0.0 \\
+QMIX & Adaptive V2 & 2.1 & 0.0 & 0.0 \\
+\addlinespace
+MAPPO & None & 0.0 & 0.0 & 0.0 \\
+MAPPO & Fixed & 0.0 & 4.2 & 2.1 \\
+MAPPO & Adaptive V1 & 6.2 & 4.2 & 4.2 \\
+MAPPO & Adaptive V2 & 0.0 & 0.0 & 0.0 \\
+
+% END cross TABLE
+\bottomrule\end{tabular}\label{tab:cross}\end{table}
+\begin{figure}[htbp]\centering\includegraphics[width=.95\linewidth]{figures/cross_layout.pdf}\caption{Cross-layout success profiles for DDQN and VDN. These are fresh evaluations of unchanged checkpoints, not additional training runs.}\label{fig:cross}\end{figure}
+Table~\ref{tab:cross} reports the full secondary evaluation. The additional layout checks make distribution shift observable, but three handcrafted wall layouts cannot establish generalization to arbitrary navigation or real environments. Seed-level samples and episode-level records are included in the release.
+\FloatBarrier
+\section{Neural observability and implementation verification}
+\begin{figure}[htbp]\centering\includegraphics[width=.98\linewidth]{figures/neural_snapshot.pdf}\caption{Actual learned weights and activations from the DDQN fixed-shaping seed-11 checkpoint, evaluated on one held-out observation. Edges with magnitude below 0.17 are omitted for readability; blue/purple edges indicate positive/negative weights. Node colors encode signed activations (clipped to the plotting color scale). This is an offline scientific figure, not a browser screenshot.}\label{fig:neural}\end{figure}
+The graph in Figure~\ref{fig:neural} is generated by reloading a recorded checkpoint and running its actual forward pass. The dashboard streams corresponding tensors from ongoing training. Controls include pause/resume, stop, 2D/3D switching, rotation, zoom, edge threshold and hover inspection. The web service is a single local training session and is not designed for multi-tenant deployment. Users should not expose it directly to the public internet without access control and resource isolation.
+
+Verification in the development environment includes 16 passing automated tests covering environment behavior, learning loops, reward telescoping, bounded adaptation, mixer monotonicity, session lifecycle and FastAPI/WebSocket serialization. Two optional external-environment tests were skipped because Gymnasium and MiniGrid were unavailable from the package index. JavaScript syntax checks passed; a real browser end-to-end attempt was blocked by the execution environment. Therefore the report does not claim visual browser verification, external environment performance or GPU validation. The external adapters are provided for local verification; MiniGrid uses compact full-state features rather than its canonical partial image observation.
+
+\FloatBarrier
+\section{Cross-environment reproduction and artifact audit}
+The same 60-run protocol was executed locally by the author on Windows using Python 3.11.9, PyTorch 2.15.0+cpu and NumPy 2.4.6 (versions as recorded in the supplied metadata). The original environment recorded Python 3.13.5, PyTorch 2.10.0+cpu and NumPy 2.3.5. Both experiments use the same code protocol, seed labels, budgets, reward conditions and task layouts. This is a repeatability check across software environments, not a new independent-seed replication or third-party reproduction. The two sets of results are retained separately rather than pooled as six independent training seeds.
+
+The local archive contains 60 unique run configurations, 60 checkpoint files, 1,440 primary evaluation episode records, and 180 unique seed--layout evaluations with 16 episodes each (2,880 secondary records). For each run, the evaluation success, return and length were recalculated from the raw records and matched against the stored CSV. The summary means and sample standard deviations across seeds were also checked. The secondary success and return values were recalculated from episode records and matched their CSV. All 60 state dictionaries could be loaded into the specified model architectures with finite parameters. This validates data consistency and checkpoint readability, not the scientific correctness of every implementation or independent provenance of the records.
+
+For matched seed-level observations, let $d_{a,m,k}=100(p^{\mathrm{local}}_{a,m,k}-p^{\mathrm{original}}_{a,m,k})$ denote the success difference in percentage points for algorithm $a$, shaping mode $m$, and seed $k$. The configuration difference is $\bar d_{a,m}=\frac{1}{3}\sum_k d_{a,m,k}$. Secondary differences are defined separately for each layout. A match means agreement to numerical tolerance ($10^{-10}$ in the fractional success or return units, with the comparison's default relative tolerance); it is not a statistical equivalence test.
+\begin{table}[htbp]\centering\caption{Agreement across the original and local runs. Counts refer to matched metrics, not all underlying weights or trajectories.}\begin{tabular}{lrr}\toprule Metric & Primary & Cross-layout\\\midrule Seed-level success rate & 57/60 & 174/180\\ Configuration-level mean success & 18/20 & 54/60\\ Seed-level mean base return & 55/60 & 165/180\\\bottomrule\end{tabular}\label{tab:reprocount}\end{table}
+\begin{figure}[htbp]\centering\includegraphics[width=.98\linewidth]{figures/reproduction_agreement.pdf}\caption{Paired original and local success means; the dashed identity line indicates numerical agreement. Points can overlap. All departures from identity concern QMIX.}\label{fig:reproagreement}\end{figure}
+\begin{table}[htbp]\centering\caption{All configuration-level success discrepancies (percentage points). Primary and secondary held-out evaluations use different evaluation seeds and episode counts.}\small\begin{tabular}{llrrr}\toprule QMIX shaping & Evaluation & Original & Local & Difference\\\midrule
+fixed & Primary & 2.78 & 4.17 & +1.39\\
+V2 & Primary & 4.17 & 8.33 & +4.17\\
+fixed & Train layout & 8.33 & 4.17 & -4.17\\
+fixed & Held-out layout & 2.08 & 6.25 & +4.17\\
+fixed & Challenge layout & 6.25 & 8.33 & +2.08\\
+V2 & Train layout & 2.08 & 0.00 & -2.08\\
+V2 & Held-out layout & 0.00 & 8.33 & +8.33\\
+V2 & Challenge layout & 0.00 & 6.25 & +6.25\\
+\bottomrule\end{tabular}\label{tab:reprodiff}\end{table}
+The original and local runs both produce 51 successes out of 72 primary episodes for Double DQN with fixed shaping (70.83\%, seed-level SD 4.17 percentage points). Its secondary success rates remain 72.92\%, 70.83\%, and 64.58\% on the train, held-out and challenge layouts. The fixed-shaping DDQN advantage over the unshaped arm is therefore reproduced at this budget. The maximum absolute primary seed-level success discrepancy is 8.33 percentage points; the maximum secondary discrepancy is 25 percentage points. Return differences also occur in QMIX modes whose success rates match. Version-dependent numerical behavior and sensitivity of the mixer optimization are plausible explanations, but the available experiments do not isolate their causes. Neither a small TD loss nor reproducibility of the reported success rates proves optimality.
+\begin{figure}[htbp]\centering\includegraphics[width=.98\linewidth]{figures/reproduction_layouts.pdf}\caption{Frozen-checkpoint layout profiles. DDQN profiles coincide between executions; the low-success QMIX profiles vary. These are descriptive seed means, not confidence intervals.}\label{fig:reprolayouts}\end{figure}
+\subsection{Local software validation}
+The author reported 18 passing tests with one Starlette test-client deprecation warning and supplied browser screenshots showing completed PPO, Double DQN, VDN, QMIX and MAPPO training runs, including 3D neural rendering. The screenshots use 8,192 steps per run and seed 11, and report rolling success over the last 20 training episodes (55\%, 100\%, 55\%, 5\%, and 60\%, respectively). PPO uses adaptive V2; the other runs use fixed shaping. These are functional demonstrations, not primary benchmark observations, and are not pooled with held-out results. The local tests cover external adapters, but no Gymnasium or MiniGrid benchmark scores, GPU results, or production deployment results are reported. Full interaction and accessibility testing remain outside the scope of this validation.
+\FloatBarrier
+\section{Limitations and future work}
+\textbf{Internal validity.} Three seeds, low training budgets, and one training layout per task yield high uncertainty. The same seeds across modes help descriptive comparisons but do not eliminate stochastic variation. The V2 schedule and secondary layout test are exploratory. Multiple comparisons are not corrected or used to claim significance.
+
+\textbf{Algorithmic scope.} Compact feed-forward implementations omit several stabilizing components from large-scale baselines, including recurrent state, action availability masks and benchmark-specific tuning. Rescue gives privileged coordinates; it does not demonstrate learned messaging, decentralized sensing, physical deployment or emergent communication. Stored shaped rewards induce a changing replay target distribution. No proof of convergence across changing coefficients is offered.
+
+\textbf{External validity.} Neither Gymnasium nor MiniGrid was executed in the original environment; local automated adapter tests passed according to the supplied output, but no standard benchmark score is reported for them. The 3D interface uses native Canvas projection, not Three.js. Deployment files are provided but not executed in production. No inference-time interpretability claim follows from observing weight magnitude alone.
+
+\textbf{Next steps.} Increase seeds to at least ten, prespecify success and return endpoints, introduce separate validation layouts and compare a constant-coefficient sweep, V1, V2 and replay relabeling under matched compute. Use periodic independent evaluations for sample-efficiency curves; include confidence intervals at the independent training-run level. Validate standard external tasks using their documented observations and termination semantics. Independent code review and reproduction should precede a stronger publication claim.
+\section{Conclusion}
+AgentRL Lab demonstrates an integrated environment for learning, observing and evaluating small neural reinforcement learning agents. In a 60-run study, potential shaping was useful for Double DQN, but the episode-adaptive V2 schedule did not consistently outperform simpler baselines. These results argue for testing adaptation against fixed shaping rather than assuming dynamic rewards improve learning. The raw trajectories, checkpoint archive, vector figures and mathematical description provide a basis for reproduction and future work. The same-protocol local rerun supports the main descriptive finding while revealing QMIX sensitivity. This manuscript remains an author-review preprint, not peer-reviewed or independently reproduced by a third party.
+\section*{Reproducibility, disclosures and availability}
+The accompanying release contains source code, environment definitions, configurations, raw training and evaluation records, 120 model checkpoints across two executions, cross-layout episode records, paired comparison tables and figure-generation source. No external dataset, private records, human participants or physical robots were used. No repository DOI or permanent archive has yet been established. The local reproduction archive is supplied by the author; a second party has not audited its provenance. The author should verify the results, author affiliation, funding/conflict declarations, authorship eligibility and venue-specific AI-assistance disclosure before submission. The code and manuscript were prepared with AI assistance; author review and responsibility are required. No institutional affiliation, funding or approval is asserted.
+\FloatBarrier
+\appendix
+\section{Reproduction instructions and layout specification}
+Tested environment: Python 3.13.5, PyTorch 2.10.0+cpu, NumPy 2.3.5. From the project root, install the core dependencies in an isolated environment, then execute:
+\begin{verbatim}
+python -m pytest -q
+python benchmark.py --steps 3000 --episodes 24 --seeds 11 22 33 \
+  --checkpoints --out results/v3
+python cross_layout.py --episodes 16
+python research/make_figures.py
+python research/audit_reproduction.py
+python research/plot_reproduction.py
+cd research
+pdflatex paper.tex
+pdflatex paper.tex
+\end{verbatim}
+For independent longer runs, use a different output directory and more seeds, avoiding overwriting the bundled data. A larger run is not included in the reported results. Install \texttt{requirements.txt} to enable the optional Gymnasium and MiniGrid adapters. Launch the local dashboard with \texttt{python -m uvicorn app:app --host 127.0.0.1 --port 8000}. The dependency ranges are broader than the measured environment; exact floating-point reproducibility across hardware and versions is not guaranteed.
+\begin{table}[htbp]\centering\small\caption{Wall coordinates $(x,y)$, zero-indexed; the origin is the upper left.}\begin{tabular}{llp{9cm}}\toprule Task&Layout&Blocked cells\\\midrule
+Grid&Train&(2,1), (2,2), (2,3), (4,3), (4,4), (4,5)\\
+Grid&Held-out&(1,2), (2,2), (3,2), (3,4), (4,4), (5,4)\\
+Grid&Challenge&(1,1), (1,2), (3,3), (4,3), (5,3), (5,4)\\
+Rescue&Train&(3,1), (3,2), (3,4), (3,5)\\
+Rescue&Held-out&(1,3), (2,3), (4,3), (5,3)\\
+Rescue&Challenge&(2,1), (2,2), (4,4), (4,5)\\\bottomrule\end{tabular}\end{table}
+\section{Learning procedure}
+\begin{enumerate}\setlength\itemsep{1pt}
+\item Seed environment and network, choose an algorithm and shaping mode, and initialize $\alpha$.
+\item Collect actions, base rewards, potentials and done flags. Compute Eq.~\eqref{eq:shaped} with the episode's fixed coefficient.
+\item At the episode boundary record unshaped return and success, update competence and set the next coefficient; reset the environment.
+\item Update the policy and critic on each rollout or update online Q and mixer from sampled replay; periodically copy the target network.
+\item Save weights at the fixed step budget. Evaluate frozen greedy actions with base reward only; record seed-level summaries and all raw episode data.
+\end{enumerate}
+\FloatBarrier
+\begin{thebibliography}{10}\small\setlength\itemsep{2pt}
+\bibitem{ng} A. Y. Ng, D. Harada, and S. Russell. Policy invariance under reward transformations: Theory and application to reward shaping. \emph{ICML}, 1999. \url{https://people.eecs.berkeley.edu/~pabbeel/cs287-fa09/readings/NgHaradaRussell-shaping-ICML1999.pdf}
+\bibitem{ppo} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov. Proximal policy optimization algorithms. arXiv:1707.06347, 2017. \url{https://arxiv.org/abs/1707.06347}
+\bibitem{gae} J. Schulman, P. Moritz, S. Levine, M. Jordan, and P. Abbeel. High-dimensional continuous control using generalized advantage estimation. \emph{ICLR}, 2016. \url{https://arxiv.org/abs/1506.02438}
+\bibitem{ddqn} H. van Hasselt, A. Guez, and D. Silver. Deep reinforcement learning with double Q-learning. \emph{AAAI}, 2016. \url{https://arxiv.org/abs/1509.06461}
+\bibitem{vdn} P. Sunehag et al. Value-decomposition networks for cooperative multi-agent learning. arXiv:1706.05296, 2017. \url{https://arxiv.org/abs/1706.05296}
+\bibitem{qmix} T. Rashid et al. QMIX: Monotonic value function factorisation for deep multi-agent reinforcement learning. \emph{ICML}, 2018. \url{https://arxiv.org/abs/1803.11485}
+\bibitem{mappo} C. Yu et al. The surprising effectiveness of PPO in cooperative, multi-agent games. \emph{NeurIPS}, 2022. \url{https://arxiv.org/abs/2103.01955}
+\bibitem{henderson} P. Henderson et al. Deep reinforcement learning that matters. \emph{AAAI}, 2018. \url{https://arxiv.org/abs/1709.06560}
+\bibitem{agarwal} R. Agarwal et al. Deep reinforcement learning at the edge of the statistical precipice. \emph{NeurIPS}, 2021. \url{https://arxiv.org/abs/2108.13264}
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,6 @@
+Development environment: Python 3.13.5; PyTorch 2.10.0+cpu; NumPy 2.3.5.
+16 passed, 2 skipped (optional Gymnasium/MiniGrid unavailable).
+JavaScript syntax checks passed for app.js and neural3d.js.
+FastAPI TestClient API and WebSocket passed.
+Real Chromium navigation blocked by administrator (ERR_BLOCKED_BY_ADMINISTRATOR). No browser screenshot or end-to-end validation claimed.
+Optional package installation: no matching Gymnasium distribution in available index.
