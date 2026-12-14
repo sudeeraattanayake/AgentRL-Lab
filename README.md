@@ -99,3 +99,19 @@ This is a local single-session research application. Do not publish the server d
 
 ## Version 3.1 publication candidate (data/manuscript revision)
 The training application remains V3.0. The archive adds the author's local reproduction data under `results/reproduction`, paired comparison CSVs and an updated manuscript. Original data under `results/v3` are unchanged. To regenerate comparison tables and figures, install `research/requirements-reproduction.txt` and run `python research/audit_reproduction.py` then `python research/plot_reproduction.py` from the root. Compile `research/paper.tex` twice from the research directory with pdfLaTeX. The preprint is for author review; no DOI or peer review is claimed.
+
+## Licensing
+
+- Source code: MIT License.
+- Model checkpoints: MIT License, to the extent applicable.
+- Research paper, original figures and experimental data: CC BY 4.0.
+- Third-party materials retain their respective licenses.
+
+## Researcher
+
+**Sudeera Attanayake**
+AI Engineer & Independent Researcher
+
+- ORCID: https://orcid.org/0009-0009-5644-8078
+- GitHub: https://github.com/sudeeraattanayake
+
