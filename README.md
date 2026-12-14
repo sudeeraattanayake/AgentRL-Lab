@@ -1,5 +1,9 @@
 # AgentRL Lab — V3.1 publication candidate
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25189333.svg)](https://doi.org/10.5281/zenodo.25189333)
+
+**Research Preprint:** [Read the paper on Zenodo](https://doi.org/10.5281/zenodo.25189333)
+
 A local, inspectable PyTorch reinforcement learning laboratory with PPO, Double DQN, VDN, compact QMIX and MAPPO, fixed and episode-adaptive potential reward shaping, a 2D/3D neural telemetry dashboard, and a reproducible experimental package. The research is exploratory, not a claim of state-of-the-art performance.
 
 ## Research dashboard — actual local runs
